@@ -1,0 +1,128 @@
+#include <Adafruit_NeoPixel.h>
+
+#define LED_PIN    6
+#define WIDTH      16
+#define HEIGHT     16
+#define NUMPIXELS  WIDTH * HEIGHT
+
+#define BTN_FLAP   2  // Button A on Gamepad Shield
+
+Adafruit_NeoPixel matrix(NUMPIXELS, LED_PIN, NEO_GRB + NEO_KHZ800);
+
+// Player state
+int playerY = HEIGHT / 2;
+int velocity = 0;
+int gravity = 1;
+int flapStrength = -2;
+
+// Game state
+int frame = 0;
+int gapY = 5;
+int gapSize = 5;
+bool gameOver = false;
+
+// Pipe state
+int pipeX = WIDTH - 1;
+int pipeSpeed = 3;  // move every 3 frames
+
+void setup() {
+  pinMode(BTN_FLAP, INPUT_PULLUP);
+  matrix.begin();
+  matrix.setBrightness(20);
+  matrix.show();
+  randomSeed(analogRead(A1));
+  delay(1000);  // Startup delay
+}
+
+void loop() {
+  if (!gameOver) {
+    handleInput();
+
+    if (frame % 2 == 0) {
+      updateGame();
+    }
+
+    drawGame();
+    frame++;
+    delay(120);  // Slower game speed
+  } else {
+    drawGameOver();
+    if (digitalRead(BTN_FLAP) == LOW) {
+      resetGame();
+    }
+  }
+}
+
+void handleInput() {
+  if (digitalRead(BTN_FLAP) == LOW) {
+    velocity = flapStrength;
+  }
+}
+
+void updateGame() {
+  // Gravity
+  velocity += gravity;
+  if (velocity > 2) velocity = 2;
+  playerY += velocity;
+
+  if (playerY < 0) playerY = 0;
+  if (playerY >= HEIGHT) gameOver = true;
+
+  // Pipe movement
+  if (frame % pipeSpeed == 0) {
+    pipeX--;
+    if (pipeX < 0) {
+      pipeX = WIDTH - 1;
+      gapY = random(2, HEIGHT - gapSize - 2);
+    }
+  }
+
+  // Collision
+  if (pipeX == 2) {
+    if (playerY < gapY || playerY > gapY + gapSize) {
+      gameOver = true;
+    }
+  }
+}
+
+void drawGame() {
+  matrix.clear();
+
+  // Draw pipe
+  for (int y = 0; y < HEIGHT; y++) {
+    if (y < gapY || y > gapY + gapSize) {
+      matrix.setPixelColor(getIndex(pipeX, y), matrix.Color(255, 0, 0));
+    }
+  }
+
+  // Draw player
+  if (playerY >= 0 && playerY < HEIGHT)
+    matrix.setPixelColor(getIndex(2, playerY), matrix.Color(0, 255, 0));
+
+  matrix.show();
+}
+
+void drawGameOver() {
+  matrix.clear();
+  for (int i = 0; i < NUMPIXELS; i++) {
+    matrix.setPixelColor(i, matrix.Color(100, 0, 0));
+  }
+  matrix.show();
+}
+
+void resetGame() {
+  playerY = HEIGHT / 2;
+  velocity = 0;
+  pipeX = WIDTH - 1;
+  gapY = 5;
+  gameOver = false;
+  frame = 0;
+  delay(300);
+}
+
+int getIndex(int x, int y) {
+  if (y % 2 == 0)
+    return y * WIDTH + x;
+  else
+    return y * WIDTH + (WIDTH - 1 - x);
+}
